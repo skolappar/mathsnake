@@ -118,7 +118,10 @@
     const svar = S.fråga.svar;
     const fel = grannTal(svar).slice(0, 2);
     const talen = [svar, ...fel].sort(() => Math.random() - 0.5);
-    S.äpplen = talen.map((t) => ({ ...ledigRuta(), tal: t, ny: true }));
+    // one at a time, so ledigRuta() sees the apples already placed – two apples on one square
+    // would hide one of them (sometimes the right answer)
+    S.äpplen = [];
+    for (const t of talen) S.äpplen.push({ ...ledigRuta(), tal: t, ny: true });
   }
 
   /* ── spel ─────────────────────────────────────────────── */
