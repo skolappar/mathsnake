@@ -30,7 +30,7 @@
     kör: false, slut: false,
     cell: 40, cols: 16, rows: 11, ox: 0, oy: 0,
     tickMs: 210, ack: 0, ljud: true, svansBort: 0, skak: 0,
-    spak: null, hint: 0, mål: null, fel: 0,
+    spak: null, hint: 0, mål: null, fel: 0, ätnaFel: [],
   };
 
   /* ── plan ─────────────────────────────────────────────── */
@@ -114,7 +114,7 @@
   }
 
   function nyÄpplen() {
-    S.mål = null;
+    S.mål = null; S.ätnaFel = [];
     const svar = S.fråga.svar;
     const fel = grannTal(svar).slice(0, 2);
     const talen = [svar, ...fel].sort(() => Math.random() - 0.5);
@@ -153,9 +153,18 @@
   }
 
   // närmaste vägen till en ruta – används när barnet pekar på ett äpple
+  // Wrong apples (other than the one tapped) are avoided, so a tap on the right apple never eats a
+  // wrong one on the way; when no such path exists, the shortest path is used as before.
   function nästaSteg(mål) {
+    const undvik = S.äpplen.filter((a) => a.tal !== S.fråga.svar && !(a.x === mål.x && a.y === mål.y));
+    return undvik.length ? (väg(mål, undvik) || väg(mål, [])) : väg(mål, []);
+  }
+
+  function väg(mål, undvik) {
     const nyckel = (x, y) => y * S.cols + x;
-    const hinder = new Set(S.orm.slice(0, -1).map((s) => nyckel(s.x, s.y)));
+    // the tail moves away in the same step, so it is no obstacle (the snake is never shorter than 3)
+    const hinder = new Set(S.orm.slice(1, -1).map((s) => nyckel(s.x, s.y)));
+    for (const a of undvik) hinder.add(nyckel(a.x, a.y));
     const h = S.orm[S.orm.length - 1];
     const kö = [[h.x, h.y, null]];
     const sedd = new Set([nyckel(h.x, h.y)]);
@@ -174,8 +183,35 @@
     return null;
   }
 
+  // A square the head cannot step onto: a wall, or the body. The tail moves away in the same step,
+  // unless the snake grows (the right apple is on that square).
+  function stängd(x, y) {
+    if (x < 0 || y < 0 || x >= S.cols || y >= S.rows) return true;
+    const växer = S.äpplen.some((a) => a.x === x && a.y === y && a.tal === S.fråga.svar);
+    return S.orm.some((s, i) => i < S.orm.length - 1 && (i > 0 || växer) && s.x === x && s.y === y);
+  }
+
+  // no way forward, left or right: the snake turns round (its tail becomes its head) instead of
+  // standing still for the rest of the round
+  function fångad() {
+    const h = S.orm[S.orm.length - 1], hals = S.orm[S.orm.length - 2];
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => {
+      const x = h.x + dx, y = h.y + dy;
+      return (hals && x === hals.x && y === hals.y) || stängd(x, y);
+    });
+  }
+
+  function vändOrm() {
+    S.orm.reverse();
+    if (fångad()) { S.orm.reverse(); return; }   // boxed in at both ends: stay as before
+    const h = S.orm[S.orm.length - 1], hals = S.orm[S.orm.length - 2];
+    S.riktning = { x: h.x - hals.x, y: h.y - hals.y };
+    S.kö = [];
+  }
+
   function tick() {
     if (!S.kör || S.slut) return;
+    if (fångad()) vändOrm();
     // pekat mål: styrsättet för den som hellre pekar än håller i en spak
     if (S.mål && !håller) {
       const d = nästaSteg(S.mål);
@@ -191,8 +227,8 @@
 
     // vägg: ormen stannar, inget straff förutom tiden
     if (n.x < 0 || n.y < 0 || n.x >= S.cols || n.y >= S.rows) { S.skak = 1; return; }
-    // sig själv: stanna
-    if (S.orm.some((s, i) => i < S.orm.length - 1 && s.x === n.x && s.y === n.y)) { S.skak = 1; return; }
+    // sig själv: stanna (the tail is not in the way – it moves on in the same step)
+    if (stängd(n.x, n.y)) { S.skak = 1; return; }
 
     S.orm.push(n);
     const äpple = S.äpplen.find((a) => a.x === n.x && a.y === n.y);
@@ -207,9 +243,12 @@
       ton('rätt');
     } else if (äpple) {
       // fel svar: äpplet byts mot ett annat fel svar, ormen krymper två led
+      // never a number already on the board or eaten before in this question
       S.äpplen = S.äpplen.filter((a) => a !== äpple);
+      S.ätnaFel.push(äpple.tal);
       const använda = S.äpplen.map((a) => a.tal);
-      const nytt = grannTal(S.fråga.svar).find((t) => !använda.includes(t));
+      const kandidater = grannTal(S.fråga.svar).filter((t) => !använda.includes(t) && t !== äpple.tal);
+      const nytt = kandidater.find((t) => !S.ätnaFel.includes(t)) ?? kandidater[0];
       if (nytt !== undefined) S.äpplen.push({ ...ledigRuta(), tal: nytt, ny: true });
       S.skak = 1;
       S.fel++; rapport('hint');
