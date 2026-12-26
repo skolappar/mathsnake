@@ -153,9 +153,17 @@
   }
 
   // närmaste vägen till en ruta – används när barnet pekar på ett äpple
+  // Wrong apples (other than the one tapped) are avoided, so a tap on the right apple never eats a
+  // wrong one on the way; when no such path exists, the shortest path is used as before.
   function nästaSteg(mål) {
+    const undvik = S.äpplen.filter((a) => a.tal !== S.fråga.svar && !(a.x === mål.x && a.y === mål.y));
+    return undvik.length ? (väg(mål, undvik) || väg(mål, [])) : väg(mål, []);
+  }
+
+  function väg(mål, undvik) {
     const nyckel = (x, y) => y * S.cols + x;
     const hinder = new Set(S.orm.slice(0, -1).map((s) => nyckel(s.x, s.y)));
+    for (const a of undvik) hinder.add(nyckel(a.x, a.y));
     const h = S.orm[S.orm.length - 1];
     const kö = [[h.x, h.y, null]];
     const sedd = new Set([nyckel(h.x, h.y)]);
