@@ -30,7 +30,7 @@
     kör: false, slut: false,
     cell: 40, cols: 16, rows: 11, ox: 0, oy: 0,
     tickMs: 210, ack: 0, ljud: true, svansBort: 0, skak: 0,
-    spak: null, hint: 0, mål: null, fel: 0,
+    spak: null, hint: 0, mål: null, fel: 0, ätnaFel: [],
   };
 
   /* ── plan ─────────────────────────────────────────────── */
@@ -114,7 +114,7 @@
   }
 
   function nyÄpplen() {
-    S.mål = null;
+    S.mål = null; S.ätnaFel = [];
     const svar = S.fråga.svar;
     const fel = grannTal(svar).slice(0, 2);
     const talen = [svar, ...fel].sort(() => Math.random() - 0.5);
@@ -243,9 +243,12 @@
       ton('rätt');
     } else if (äpple) {
       // fel svar: äpplet byts mot ett annat fel svar, ormen krymper två led
+      // never a number already on the board or eaten before in this question
       S.äpplen = S.äpplen.filter((a) => a !== äpple);
+      S.ätnaFel.push(äpple.tal);
       const använda = S.äpplen.map((a) => a.tal);
-      const nytt = grannTal(S.fråga.svar).find((t) => !använda.includes(t));
+      const kandidater = grannTal(S.fråga.svar).filter((t) => !använda.includes(t) && t !== äpple.tal);
+      const nytt = kandidater.find((t) => !S.ätnaFel.includes(t)) ?? kandidater[0];
       if (nytt !== undefined) S.äpplen.push({ ...ledigRuta(), tal: nytt, ny: true });
       S.skak = 1;
       S.fel++; rapport('hint');
